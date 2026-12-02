@@ -258,3 +258,69 @@ class NaiveIdentitySampler(Sampler):
                 if len(batch_indices) == self.batch_size:
                     yield from reorder_index(batch_indices, self._world_size)
                     batch_indices = []
+
+
+class CrossViewIdentitySampler(Sampler):
+    """NaiveIdentitySampler with view-balanced instances (A2).
+
+    Same batch structure as NaiveIdentitySampler (P identities x K instances, each identity
+    drawn about len(images) / K times per pass), but each identity's K instances are half
+    aerial and half ground whenever it has both views, so every identity in a batch gives
+    cross-view positive pairs to the triplet loss. Identities seen from one view only fall
+    back to K instances of that view. data_source items are (path, pid, camid, view).
+    """
+
+    def __init__(self, data_source, mini_batch_size: int, num_instances: int, seed: Optional[int] = None):
+        self.num_instances = num_instances
+        self.num_pids_per_batch = mini_batch_size // num_instances
+        self._rank = comm.get_rank()
+        self._world_size = comm.get_world_size()
+        self.batch_size = mini_batch_size * self._world_size
+        self.views = defaultdict(lambda: ([], []))
+        for index, info in enumerate(data_source):
+            self.views[info[1]][0 if info[3] == 'Aerial' else 1].append(index)
+        self.pids = sorted(self.views)
+        self.quota = {p: max(1, (len(a) + len(g)) // num_instances) for p, (a, g) in self.views.items()}
+        if seed is None:
+            seed = comm.shared_random_seed()
+        self._seed = int(seed)
+
+    def __iter__(self):
+        start = self._rank
+        yield from itertools.islice(self._infinite_indices(), start, None, self._world_size)
+
+    def _draw(self, rng, pools, cursor, pid, v, n):
+        out = []
+        for _ in range(n):
+            pool = pools[pid][v]
+            if cursor[pid][v] >= len(pool):
+                rng.shuffle(pool)
+                cursor[pid][v] = 0
+            out.append(pool[cursor[pid][v]])
+            cursor[pid][v] += 1
+        return out
+
+    def _infinite_indices(self):
+        rng = np.random.RandomState(self._seed)
+        pools = {p: [list(a), list(g)] for p, (a, g) in self.views.items()}
+        cursor = {p: [len(a), len(g)] for p, (a, g) in self.views.items()}  # forces a shuffle on first use
+        half = self.num_instances // 2
+        batch_indices = []
+        while True:
+            left = dict(self.quota)
+            avl_pids = list(self.pids)
+            while len(avl_pids) >= self.num_pids_per_batch:
+                for pid in rng.choice(avl_pids, self.num_pids_per_batch, replace=False).tolist():
+                    a, g = pools[pid]
+                    if a and g:
+                        idx = self._draw(rng, pools, cursor, pid, 0, half) + \
+                              self._draw(rng, pools, cursor, pid, 1, self.num_instances - half)
+                    else:
+                        idx = self._draw(rng, pools, cursor, pid, 0 if a else 1, self.num_instances)
+                    batch_indices.extend(idx)
+                    left[pid] -= 1
+                    if left[pid] <= 0:
+                        avl_pids.remove(pid)
+                if len(batch_indices) == self.batch_size:
+                    yield from reorder_index(batch_indices, self._world_size)
+                    batch_indices = []

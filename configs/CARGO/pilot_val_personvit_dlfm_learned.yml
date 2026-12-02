@@ -1,0 +1,10 @@
+# Pilot (screening) run: PV4 setup with a minimally fixed DLFM (D1). The expert node's graph
+# edges become learned attention weights (query/key projections, softmax, learnable
+# self-loop logit) trained end to end, instead of fixed detached cosine edges + identity.
+# Motivation: the inference probe showed the official edges give the expert node ~0.99
+# self-weight, so DLFM ignored the patches. No view-adversarial loss (clean DLFM ablation).
+_BASE_: pilot_val_personvit_experts4.yml
+MODEL:
+  BACKBONE:
+    GRAPH_EDGE: learned
+OUTPUT_DIR: logs/CARGO_pilot/personvit_dlfm_learned

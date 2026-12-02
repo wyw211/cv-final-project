@@ -103,6 +103,15 @@ _C.MODEL.BACKBONE.ROUTER_NOISE_STD = 0.0
 # Weight of the load-balancing loss (official code hard-codes 0.0001; paper's
 # best value is 0.001).
 _C.MODEL.BACKBONE.MOE_BALANCE_LAMBDA = 0.0001
+# Local branch: "visa" (official ETGM experts + DLFM graph) or "parts" (K learnable part
+# queries cross-attend to the b1 patch tokens; each part is projected to D/K and the K parts
+# are concatenated into the D-dim local feature). "parts" skips the experts and the graph.
+_C.MODEL.BACKBONE.LOCAL_BRANCH = "visa"
+_C.MODEL.BACKBONE.PART_NUM = 4
+# Weight of the penalty on overlapping part attention maps (mean off-diagonal cosine).
+_C.MODEL.BACKBONE.PART_DIV_WEIGHT = 0.1
+# D1: DLFM edge type, "cosine" (official, fixed) or "learned" (trainable attention edges).
+_C.MODEL.BACKBONE.GRAPH_EDGE = "cosine"
 
 
 # ---------------------------------------------------------------------------- #
@@ -173,6 +182,14 @@ _C.MODEL.LOSSES.ILLUM = CN()
 _C.MODEL.LOSSES.ILLUM.ENABLED = False
 _C.MODEL.LOSSES.ILLUM.WEIGHT = 1.0
 _C.MODEL.LOSSES.ILLUM.NUM = 64
+
+# A1: view-adversarial loss. A 2-layer MLP predicts the view (aerial/ground) from the
+# invariant feature (global - view); a gradient-reversal layer (scale GRL_SCALE) makes the
+# encoder strip view information from it. Off by default.
+_C.MODEL.LOSSES.VIEW_ADV = CN()
+_C.MODEL.LOSSES.VIEW_ADV.ENABLED = False
+_C.MODEL.LOSSES.VIEW_ADV.WEIGHT = 0.1
+_C.MODEL.LOSSES.VIEW_ADV.GRL_SCALE = 1.0
 
 _C.MODEL.LOSSES.PCL = CN()
 _C.MODEL.LOSSES.PCL.ENABLED = False

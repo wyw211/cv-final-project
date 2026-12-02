@@ -1,0 +1,1 @@
+AG gain vs parts: w0.1 0.415 (2 seeds), w0.3 0.390 (1 seed); w0.3 guards {'ALL': 0.065, 'AA': -0.27, 'GG': -0.05} ok=True; chosen weight tag 01

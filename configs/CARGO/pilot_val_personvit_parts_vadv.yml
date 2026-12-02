@@ -1,0 +1,11 @@
+# Pilot (screening) run: personvit_parts + A1 view-adversarial loss. An MLP predicts
+# aerial/ground from the invariant feature (global - view) through a gradient-reversal
+# layer, so the encoder is pushed to remove view information from the retrieval feature.
+_BASE_: pilot_val_personvit_parts.yml
+MODEL:
+  LOSSES:
+    VIEW_ADV:
+      ENABLED: True
+      WEIGHT: 0.1
+      GRL_SCALE: 1.0
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts_vadv

@@ -1,0 +1,18 @@
+# Full 120-epoch training: same recipe as the PV4 final run (visa_personvit_experts4.yml:
+# PersonViT init, pretrained ViT at 0.2 x BASE_LR, same schedule/batch/seed, test evaluated
+# once at epoch 120) with two changes chosen on the train/val pilots:
+#   1. ViSA local branch (ETGM experts + DLFM graph) replaced by 4 learnable part queries
+#      cross-attending to the patch tokens (LOCAL_BRANCH parts).
+#   2. View-adversarial loss on the invariant feature, weight 0.1 (A1, gradient reversal).
+_BASE_: visa_personvit_experts4.yml
+MODEL:
+  BACKBONE:
+    LOCAL_BRANCH: parts
+    PART_NUM: 4
+    PART_DIV_WEIGHT: 0.1
+  LOSSES:
+    VIEW_ADV:
+      ENABLED: True
+      WEIGHT: 0.1
+      GRL_SCALE: 1.0
+OUTPUT_DIR: logs/CARGO/ViSA_personvit_parts_vadv01

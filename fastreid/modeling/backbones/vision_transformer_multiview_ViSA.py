@@ -601,8 +601,19 @@ def cal_edge_emb(x, p=2, dim=-1):  # v1_graph---taking the similairty by
 
 class GraphConvolution(nn.Module):
     def __init__(self, hidden_dim, class_num=None, sparse_inputs=False, bias=False,
-                 dropout=0.0):
+                 dropout=0.0, edge="cosine"):
         super().__init__()
+        # edge="cosine": official DLFM (fixed, detached cosine edges, clip >= 0, + I, symmetric
+        # normalisation). edge="learned" (D1): the expert node's edges are learned attention
+        # weights, softmax over (W_q x_0) . (W_k x_j) / sqrt(d) with a learnable self-loop
+        # logit (init 0), trained end to end; the rest (one linear map, tanh, node-0 output)
+        # is unchanged.
+        self.edge = edge
+        assert edge in ("cosine", "learned"), edge
+        if edge == "learned":
+            self.edge_q = nn.Linear(hidden_dim, hidden_dim, bias=False)
+            self.edge_k = nn.Linear(hidden_dim, hidden_dim, bias=False)
+            self.self_logit = nn.Parameter(torch.zeros(()))
         self.act = nn.Tanh()
         self.dropout = dropout
         self.sparse_inputs = sparse_inputs
@@ -618,6 +629,13 @@ class GraphConvolution(nn.Module):
 
     def forward(self, feat, adj):
         x = feat  # [B, P, N+1, D]
+        if self.edge == "learned":
+            q = self.edge_q(x[:, :, :1])  # [B, P, 1, D]
+            logits = torch.matmul(q, self.edge_k(x).transpose(-1, -2)).squeeze(-2) / math.sqrt(x.size(-1))
+            logits = torch.cat([logits[..., :1] + self.self_logit, logits[..., 1:]], dim=-1)  # [B, P, N+1]
+            w = logits.float().softmax(-1).to(x.dtype)
+            self.last_edge_weights = w.detach()
+            return self.act(torch.matmul(torch.matmul(w.unsqueeze(-2), x), self.gcn_weights).squeeze(-2))
         node_size = adj.size()[-1]
         adj = torch.clip(adj, min=0.0)  # [B, P, N+1, N+1]
         I = torch.eye(node_size, device='cuda').unsqueeze(dim=0)
@@ -713,11 +731,44 @@ class Vision_Transformer_ViSA(nn.Module):
         # Read by the meta-architecture (official value was hard-coded there).
         self.moe_balance_lambda = cfg.MODEL.BACKBONE.MOE_BALANCE_LAMBDA
 
-        self.share_gcn = GraphConvolution(self.in_planes, class_num=self.prompt_len)
-        self.view_gcn = GraphConvolution(self.in_planes, class_num=self.prompt_len)
+        self.graph_edge = cfg.MODEL.BACKBONE.GRAPH_EDGE
+        self.share_gcn = GraphConvolution(self.in_planes, class_num=self.prompt_len, edge=self.graph_edge)
+        self.view_gcn = GraphConvolution(self.in_planes, class_num=self.prompt_len, edge=self.graph_edge)
         self.norm_share = nn.LayerNorm(self.in_planes)
         self.norm_view = nn.LayerNorm(self.in_planes)
         self.final_attn_token_to_image = OutAttenBlock(self.in_planes, num_heads)
+
+        self.local_branch = cfg.MODEL.BACKBONE.LOCAL_BRANCH
+        assert self.local_branch in ("visa", "parts"), self.local_branch
+        if self.local_branch == "parts":
+            k = cfg.MODEL.BACKBONE.PART_NUM
+            assert self.in_planes % k == 0, (self.in_planes, k)
+            self.part_num = k
+            self.part_div_weight = cfg.MODEL.BACKBONE.PART_DIV_WEIGHT
+            self.part_queries = nn.Parameter(torch.zeros(k, self.in_planes))
+            trunc_normal_(self.part_queries, std=.02)
+            self.part_attn = nn.MultiheadAttention(self.in_planes, num_heads, batch_first=True)
+            self.part_norm = nn.LayerNorm(self.in_planes)
+            self.part_proj = nn.Parameter(torch.empty(k, self.in_planes, self.in_planes // k))
+            for i in range(k):
+                nn.init.xavier_uniform_(self.part_proj.data[i])
+            self.part_div_loss = None
+
+    def _forward_parts(self, global_features, view_features, b1_patches):
+        B = b1_patches.shape[0]
+        q = self.part_queries.unsqueeze(0).expand(B, -1, -1)  # [B, K, D]
+        parts, attn = self.part_attn(q, b1_patches, b1_patches, need_weights=True,
+                                     average_attn_weights=True)  # [B, K, D], [B, K, N]
+        parts = self.part_norm(parts + q)
+        local = torch.einsum('bkd,kde->bke', parts, self.part_proj).reshape(B, -1)  # [B, D]
+        a = F.normalize(attn.float(), dim=-1)
+        overlap = a @ a.transpose(1, 2)  # [B, K, K]
+        k = self.part_num
+        off = overlap.sum((1, 2)) - overlap.diagonal(dim1=1, dim2=2).sum(-1)
+        self.part_div_loss = off.mean() / (k * (k - 1))
+        self.part_attn_maps = attn.detach()
+        return (global_features.reshape(B, -1, 1, 1), local.reshape(B, -1, 1, 1),
+                view_features.reshape(B, -1, 1, 1), parts, global_features.new_zeros(()))
 
     def _compute_expert_output(self, x, weights, indices, experts):
         output = torch.zeros(x.shape[0], self.prompt_len, x.shape[-1], device=x.device, dtype=x.dtype)
@@ -754,6 +805,8 @@ class Vision_Transformer_ViSA(nn.Module):
         view_features = local_feat[:, 1:2]
         # Patch tokens after b1 + LayerNorm: same scale as the routing tokens.
         b1_patches = local_feat[:, 2:]
+        if self.local_branch == "parts":
+            return self._forward_parts(global_features, view_features, b1_patches)
         local_feat = local_features[:, 2:]
         inv_features = global_features - view_features
         # strength_features = global_features + view_features
@@ -825,7 +878,13 @@ class Vision_Transformer_ViSA(nn.Module):
                 local_feat, 1, topk_view.unsqueeze(-1).expand(-1, -1, local_feat.size(-1))
             ).unsqueeze(dim=1).repeat(1, share_output.shape[1], 1, 1)  # [B, N, k, D]
 
-        with torch.no_grad():
+        if self.graph_edge == "learned":
+            # D1: edges are computed (with gradient) inside GraphConvolution.
+            feat_sp = torch.cat([share_output.unsqueeze(dim=-2), node_cluster_local_share], dim=2)
+            feat_vp = torch.cat([moe_output.unsqueeze(dim=-2), node_cluster_local_view], dim=2)
+            edge_sp = edge_vp = None
+        else:
+          with torch.no_grad():
 
             input_tokens_share = share_output.unsqueeze(dim=-2)
             feat_sp = torch.cat([input_tokens_share, node_cluster_local_share], dim=2)

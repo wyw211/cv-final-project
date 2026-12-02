@@ -1,0 +1,5 @@
+# Pilot (screening) run: personvit_parts repeated with SEED 1, everything else identical.
+# Measures seed-to-seed noise of the PersonViT pilots on the CARGO val protocols.
+_BASE_: pilot_val_personvit_parts.yml
+SEED: 1
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts_seed1

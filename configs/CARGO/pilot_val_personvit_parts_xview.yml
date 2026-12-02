@@ -1,0 +1,7 @@
+# Pilot (screening) run: personvit_parts + A2 cross-view sampler. Same P x K batches
+# (64 identities x 4 images) as NaiveIdentitySampler, but each identity's 4 images are
+# 2 aerial + 2 ground when it has both views, so every batch carries cross-view positives.
+_BASE_: pilot_val_personvit_parts.yml
+DATALOADER:
+  SAMPLER_TRAIN: CrossViewIdentitySampler
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts_xview

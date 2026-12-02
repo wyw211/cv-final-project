@@ -1,0 +1,12 @@
+# Pilot (screening) run: PersonViT PV4 setup (same init, LR, schedule, batch) with the ViSA
+# local branch (ETGM experts + DLFM graph) replaced by 4 learnable part queries that
+# cross-attend to the b1 patch tokens (MODEL.BACKBONE.LOCAL_BRANCH = parts).
+# Motivation: inference probes showed the DLFM graph is bypassed (expert self-weight ~0.99)
+# and the official local half lowers test retrieval when concatenated.
+_BASE_: pilot_val_personvit_experts4.yml
+MODEL:
+  BACKBONE:
+    LOCAL_BRANCH: parts
+    PART_NUM: 4
+    PART_DIV_WEIGHT: 0.1
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts

@@ -1,0 +1,4 @@
+# Pilot (screening) run: personvit_parts_vadv repeated with SEED 1 (confirms the AG gain).
+_BASE_: pilot_val_personvit_parts_vadv.yml
+SEED: 1
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts_vadv_seed1

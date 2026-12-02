@@ -16,6 +16,18 @@ from fastreid.modeling.losses import *
 from .build import META_ARCH_REGISTRY
 
 
+class _GradReverse(torch.autograd.Function):
+    """Identity forward; multiplies the gradient by -scale backward (DANN gradient reversal)."""
+    @staticmethod
+    def forward(ctx, x, scale):
+        ctx.scale = scale
+        return x.view_as(x)
+
+    @staticmethod
+    def backward(ctx, grad):
+        return -ctx.scale * grad, None
+
+
 class ViewPrototypeMemory(nn.Module):
     """Momentum prototypes per (identity, view) for the view-aware prototype loss (P1).
 
@@ -91,6 +103,7 @@ class Baseline_multiview_ViSA(nn.Module):
             loss_kwargs=None,
             pcl=None,
             illum=None,
+            view_adv=None,
     ):
         """
         NOTE: this interface is experimental.
@@ -124,6 +137,15 @@ class Baseline_multiview_ViSA(nn.Module):
         self.illum_weight = illum['weight'] if illum is not None and illum['enabled'] else 0.0
         self.illum_num = illum['num'] if illum is not None else 0
 
+        # A1: view-adversarial head on the invariant feature (global - view). A small MLP
+        # learns to predict aerial/ground from it; gradient reversal makes the encoder
+        # remove view information from it. Training only (not used at inference).
+        self.view_adv_weight = view_adv['weight'] if view_adv is not None and view_adv['enabled'] else 0.0
+        if self.view_adv_weight > 0:
+            self.view_adv_grl = view_adv['grl']
+            d = view_adv['dim']
+            self.view_adv_head = nn.Sequential(nn.Linear(d, 256), nn.ReLU(inplace=True), nn.Linear(256, 2))
+
         self.register_buffer('pixel_mean', torch.Tensor(pixel_mean).view(1, -1, 1, 1), False)
         self.register_buffer('pixel_std', torch.Tensor(pixel_std).view(1, -1, 1, 1), False)
 
@@ -155,6 +177,12 @@ class Baseline_multiview_ViSA(nn.Module):
                 'momentum': cfg.MODEL.LOSSES.PCL.MOMENTUM,
                 'cross_weight': cfg.MODEL.LOSSES.PCL.CROSS_WEIGHT,
                 'num_classes': cfg.MODEL.HEADS.NUM_CLASSES,
+                'dim': cfg.MODEL.BACKBONE.FEAT_DIM,
+            },
+            'view_adv': {
+                'enabled': cfg.MODEL.LOSSES.VIEW_ADV.ENABLED,
+                'weight': cfg.MODEL.LOSSES.VIEW_ADV.WEIGHT,
+                'grl': cfg.MODEL.LOSSES.VIEW_ADV.GRL_SCALE,
                 'dim': cfg.MODEL.BACKBONE.FEAT_DIM,
             },
             'illum': {
@@ -265,6 +293,12 @@ class Baseline_multiview_ViSA(nn.Module):
             losses = self.losses(outputs, outputs_global, local_outputs, view_outputs, targets, targets_view)
             # Official value 0.0001 (hard-coded upstream); now MODEL.BACKBONE.MOE_BALANCE_LAMBDA.
             losses['load_balance_loss'] = getattr(self.backbone, 'moe_balance_lambda', 0.0001) * load_balance_loss_s
+            if getattr(self.backbone, 'local_branch', 'visa') == 'parts':
+                losses['loss_part_div'] = self.backbone.part_div_weight * self.backbone.part_div_loss
+            if self.view_adv_weight > 0:
+                logits = self.view_adv_head(_GradReverse.apply(features.flatten(1).float(), self.view_adv_grl))
+                losses['loss_view_adv'] = self.view_adv_weight * F.cross_entropy(logits, view_id)
+                self.view_adv_acc = (logits.argmax(1) == view_id).float().mean().detach()
             if relit is not None:
                 k = relit.shape[0]
                 relit = (relit - self.pixel_mean) / self.pixel_std

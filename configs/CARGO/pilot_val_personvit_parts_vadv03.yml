@@ -1,0 +1,7 @@
+# Pilot (screening) run: personvit_parts_vadv with view-adversarial weight 0.3 (was 0.1).
+_BASE_: pilot_val_personvit_parts_vadv.yml
+MODEL:
+  LOSSES:
+    VIEW_ADV:
+      WEIGHT: 0.3
+OUTPUT_DIR: logs/CARGO_pilot/personvit_parts_vadv03

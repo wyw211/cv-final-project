@@ -1,0 +1,37 @@
+{
+ "note": "CARGO official test, Plain (cosine), evaluated once at epoch 120 by the training loop",
+ "results": {
+  "CARGO": {
+   "Rank-1": 78.85,
+   "Rank-5": 87.82,
+   "Rank-10": 89.42,
+   "mAP": 72.35,
+   "mINP": 61.77,
+   "metric": 75.6
+  },
+  "CARGO_AG": {
+   "Rank-1": 77.66,
+   "Rank-5": 86.17,
+   "Rank-10": 91.49,
+   "mAP": 73.62,
+   "mINP": 65.3,
+   "metric": 75.64
+  },
+  "CARGO_AA": {
+   "Rank-1": 75.0,
+   "Rank-5": 95.0,
+   "Rank-10": 97.5,
+   "mAP": 74.19,
+   "mINP": 64.76,
+   "metric": 74.59
+  },
+  "CARGO_GG": {
+   "Rank-1": 86.61,
+   "Rank-5": 92.86,
+   "Rank-10": 93.75,
+   "mAP": 83.91,
+   "mINP": 78.29,
+   "metric": 85.26
+  }
+ }
+}

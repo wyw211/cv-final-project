@@ -1,0 +1,10 @@
+# Pilot (screening) run: PV4 setup (ETGM experts + DLFM local branch, 4 experts) + A1
+# view-adversarial loss (weight 0.1) on the invariant feature. Ablation cell "vadv only".
+_BASE_: pilot_val_personvit_experts4.yml
+MODEL:
+  LOSSES:
+    VIEW_ADV:
+      ENABLED: True
+      WEIGHT: 0.1
+      GRL_SCALE: 1.0
+OUTPUT_DIR: logs/CARGO_pilot/personvit_vadv
