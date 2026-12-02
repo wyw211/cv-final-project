@@ -1,0 +1,11 @@
+# Pilot (screening) run: D1b, a fixed version of the learned DLFM edges. D1's edge parameters
+# barely trained (gradient ~1e-10, weights near uniform). Here the edge logits are a scaled
+# cosine, s * cos(W_q x_0, W_k x_j) with learnable s (init 10), and the edge parameters get
+# 10x the base LR. Otherwise identical to PV4 (no view-adversarial loss).
+_BASE_: pilot_val_personvit_experts4.yml
+MODEL:
+  BACKBONE:
+    GRAPH_EDGE: learned_cos
+SOLVER:
+  EDGE_LR_FACTOR: 10.0
+OUTPUT_DIR: logs/CARGO_pilot/personvit_dlfm_learned_cos

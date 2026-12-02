@@ -51,11 +51,13 @@ Val mAP:
 * xview lowers GG (-0.60, CI [-1.04, -0.20]); not used.
 * Learned DLFM edges (D1) match PV4 (AG +0.17, CI [-0.40, 0.76]) and parts. But the edges
   barely trained: in the final checkpoint the query projection is still at its init scale
-  (std 0.0206 vs 0.0208), the self-loop logit is exactly 0, and on val the expert node's
-  weights are near uniform (median self-weight 0.022, normalised entropy 0.99). Gradients
-  reaching the edge parameters are ~1e-10 under SGD at LR 0.008, so D1 effectively tested
-  "DLFM with uniform (mean-pooling) edges", not a learned graph. Making the edges learn
-  needs e.g. a larger logit scale / temperature or a higher LR for the edge parameters.
+  (std 0.0206 vs 0.0208), the self-loop logit only reached 1.5e-4, and on val the expert
+  node's weights are near uniform (median self-weight 0.022, normalised entropy 0.99).
+  The unscaled dot-product logits start near 0 and, at LR 0.008, the edge parameters never
+  left that regime, so D1 effectively tested "DLFM with uniform (mean-pooling) edges", not
+  a learned graph. D1b (`GRAPH_EDGE: learned_cos`, `SOLVER.EDGE_LR_FACTOR: 10`) uses
+  scaled-cosine logits (learnable scale, init 10) and 10x LR for the edge parameters; on a
+  real training batch its relative update per step is ~15x larger than D1's.
 * Weight for E120 chosen by a rule fixed before the 0.3 pilot finished
   (`results/val/e120_weight_decision.txt`).
 

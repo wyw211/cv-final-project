@@ -608,12 +608,17 @@ class GraphConvolution(nn.Module):
         # weights, softmax over (W_q x_0) . (W_k x_j) / sqrt(d) with a learnable self-loop
         # logit (init 0), trained end to end; the rest (one linear map, tanh, node-0 output)
         # is unchanged.
+        # edge="learned_cos" (D1b): as "learned", but logits = s * cos(W_q x_0, W_k x_j) with a
+        # learnable scale s (init 10), so the softmax is not stuck near uniform and the edge
+        # parameters receive a usable gradient (D1's raw dot products stayed ~0).
         self.edge = edge
-        assert edge in ("cosine", "learned"), edge
-        if edge == "learned":
+        assert edge in ("cosine", "learned", "learned_cos"), edge
+        if edge in ("learned", "learned_cos"):
             self.edge_q = nn.Linear(hidden_dim, hidden_dim, bias=False)
             self.edge_k = nn.Linear(hidden_dim, hidden_dim, bias=False)
             self.self_logit = nn.Parameter(torch.zeros(()))
+        if edge == "learned_cos":
+            self.edge_log_scale = nn.Parameter(torch.tensor(math.log(10.0)))
         self.act = nn.Tanh()
         self.dropout = dropout
         self.sparse_inputs = sparse_inputs
@@ -629,9 +634,14 @@ class GraphConvolution(nn.Module):
 
     def forward(self, feat, adj):
         x = feat  # [B, P, N+1, D]
-        if self.edge == "learned":
+        if self.edge in ("learned", "learned_cos"):
             q = self.edge_q(x[:, :, :1])  # [B, P, 1, D]
-            logits = torch.matmul(q, self.edge_k(x).transpose(-1, -2)).squeeze(-2) / math.sqrt(x.size(-1))
+            k = self.edge_k(x)
+            if self.edge == "learned_cos":
+                q, k = F.normalize(q.float(), dim=-1), F.normalize(k.float(), dim=-1)
+                logits = torch.matmul(q, k.transpose(-1, -2)).squeeze(-2) * self.edge_log_scale.exp()
+            else:
+                logits = torch.matmul(q, k.transpose(-1, -2)).squeeze(-2) / math.sqrt(x.size(-1))
             logits = torch.cat([logits[..., :1] + self.self_logit, logits[..., 1:]], dim=-1)  # [B, P, N+1]
             w = logits.float().softmax(-1).to(x.dtype)
             self.last_edge_weights = w.detach()
@@ -878,7 +888,7 @@ class Vision_Transformer_ViSA(nn.Module):
                 local_feat, 1, topk_view.unsqueeze(-1).expand(-1, -1, local_feat.size(-1))
             ).unsqueeze(dim=1).repeat(1, share_output.shape[1], 1, 1)  # [B, N, k, D]
 
-        if self.graph_edge == "learned":
+        if self.graph_edge in ("learned", "learned_cos"):
             # D1: edges are computed (with gradient) inside GraphConvolution.
             feat_sp = torch.cat([share_output.unsqueeze(dim=-2), node_cluster_local_share], dim=2)
             feat_vp = torch.cat([moe_output.unsqueeze(dim=-2), node_cluster_local_view], dim=2)

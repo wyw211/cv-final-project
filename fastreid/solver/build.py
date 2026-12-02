@@ -188,6 +188,7 @@ def build_optimizer(cfg, model, contiguous=True):
         weight_decay_bias=cfg.SOLVER.WEIGHT_DECAY_BIAS,
         pretrained_lr_factor=cfg.SOLVER.PRETRAINED_LR_FACTOR,
         pretrained_prefixes=tuple(cfg.SOLVER.PRETRAINED_PREFIXES),
+        edge_lr_factor=cfg.SOLVER.EDGE_LR_FACTOR,
         freeze_layers=cfg.MODEL.FREEZE_LAYERS if cfg.SOLVER.FREEZE_ITERS > 0 else [],
     )
 
@@ -222,6 +223,7 @@ def get_default_optimizer_params(
         freeze_layers: Optional[list] = [],
         pretrained_lr_factor: Optional[float] = 1.0,
         pretrained_prefixes: tuple = (),
+        edge_lr_factor: Optional[float] = 1.0,
 ):
     """
     Get default param list for optimizer, with support for a few types of
@@ -307,6 +309,9 @@ def get_default_optimizer_params(
                     (module_name + '.').startswith(p) for p in pretrained_prefixes):
                 hyperparams["lr"] = hyperparams.get("lr", base_lr) * pretrained_lr_factor
             name = module_name + '.' + module_param_name
+            if edge_lr_factor != 1.0 and (module_name.endswith(('.edge_q', '.edge_k'))
+                                          or module_param_name in ('self_logit', 'edge_log_scale')):
+                hyperparams["lr"] = hyperparams.get("lr", base_lr) * edge_lr_factor
             freeze_status = "normal"
             # Search freeze layer names, it must match from beginning, so use `match` not `search`
             for pattern in layer_names_pattern:

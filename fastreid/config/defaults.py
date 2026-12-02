@@ -111,7 +111,7 @@ _C.MODEL.BACKBONE.PART_NUM = 4
 # Weight of the penalty on overlapping part attention maps (mean off-diagonal cosine).
 _C.MODEL.BACKBONE.PART_DIV_WEIGHT = 0.1
 # D1: DLFM edge type, "cosine" (official, fixed) or "learned" (trainable attention edges).
-_C.MODEL.BACKBONE.GRAPH_EDGE = "cosine"
+_C.MODEL.BACKBONE.GRAPH_EDGE = "cosine"  # or "learned", "learned_cos" (D1b)
 
 
 # ---------------------------------------------------------------------------- #
@@ -347,6 +347,8 @@ _C.SOLVER.HEADS_LR_FACTOR = 1.
 # LR multiplier for parameters under these module-name prefixes (pretrained ViT and
 # its copied last block). 1.0 = official. Used by the PersonViT (P2) pilots.
 _C.SOLVER.PRETRAINED_LR_FACTOR = 1.0
+# LR multiplier for the learned DLFM edge parameters (edge_q, edge_k, self_logit, edge_log_scale).
+_C.SOLVER.EDGE_LR_FACTOR = 1.0
 _C.SOLVER.PRETRAINED_PREFIXES = ["backbone.base.", "backbone.b1."]
 
 _C.SOLVER.MOMENTUM = 0.9
