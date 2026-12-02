@@ -52,7 +52,8 @@ CARGO 測試集 ALL mAP 從 64.59（我們復現的 baseline）提高到 **73.38
 | parts（4 個 part query 取代 experts + DLFM） | 準確度不變，訓練快約 30% | `LOCAL_BRANCH: parts` |
 | **視角對抗（梯度反轉的視角分類器）** | **驗證集 A→G mAP +0.4（兩種 local 分支、兩個 seed 都一致）；測試集 ALL mAP 72.35** | `VIEW_ADV`；E120 為 parts + 視角對抗 |
 | 跨視角 sampler | G↔G −0.6，不採用 | `CrossViewIdentitySampler` |
-| DLFM 可學邊（D1） | 與 PV4 持平，但邊幾乎沒學動（權重接近平均分配） | `GRAPH_EDGE: learned`；修正版 D1b 見 PARTS_VADV.md |
+| DLFM 可學邊（D1） | 與 PV4 持平，但邊幾乎沒學動（權重接近平均分配） | `GRAPH_EDGE: learned` |
+| DLFM 可學邊修正版（D1b） | 邊有學出偏好（前 8 個 patch 佔 28～37% 權重），但準確度仍與 PV4、D1、parts 持平 | `GRAPH_EDGE: learned_cos`、`EDGE_LR_FACTOR: 10`；結論：local 分支的圖結構不影響準確度 |
 | αQE + k-reciprocal re-ranking 疊加 | 無效，A↔A 下降；測試集未跑 | `tools/posthoc_rerank_val.py`；NEXT_IMPROVEMENTS §17 |
 
 **A↔A 的弱點**：驗證集上夜間 A↔A mAP 76.75，白天 92.64；測試集剩下的 8 個 A↔A R1 失敗全部是夜間 query。這可以寫進報告的限制與分析。

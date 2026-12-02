@@ -41,6 +41,7 @@ Val mAP:
 | parts + vadv 0.3 | 1 | 87.98 | 86.17 | 84.27 | 92.89 |
 | parts + xview | 1 | 87.77 | 86.03 | 84.42 | 92.39 |
 | learned DLFM edges (D1) | 1 | 87.98 | 86.17 | 84.88 | 93.00 |
+| learned DLFM edges, scaled cosine (D1b) | 1 | 87.99 | 86.19 | 84.71 | 92.84 |
 
 * Seed noise under PersonViT init is small (parts seed1 - seed0: AG +0.02, ALL -0.13),
   unlike the JX init (baseline seed1 - seed0: ALL +1.00).
@@ -58,6 +59,15 @@ Val mAP:
   a learned graph. D1b (`GRAPH_EDGE: learned_cos`, `SOLVER.EDGE_LR_FACTOR: 10`) uses
   scaled-cosine logits (learnable scale, init 10) and 10x LR for the edge parameters; on a
   real training batch its relative update per step is ~15x larger than D1's.
+* D1b's edges did become selective (`tools/analysis/edge_stats.py`, CARGO_VAL, median over
+  images): normalised entropy 0.96 (share path) / 0.91 (view path) vs D1's 0.99 / 0.97; the
+  top 8 of 64 patches carry 28% / 37% of the weight (uniform: 12%); the self-weight fell
+  below uniform (0.007 / 0.001), so the expert node now aggregates patches rather than
+  itself. Learned scale 10 -> 11.3, self-loop logit -0.022. Accuracy is unchanged: D1b vs
+  PV4 ALL +0.11 [-0.17, 0.41], AG +0.20 [-0.44, 0.84]; vs D1 all |diff| <= 0.17; vs parts
+  (2 seeds) AG +0.41/+0.42, CI includes 0. Conclusion: with PersonViT init, how the local
+  branch pools patches (bypassed graph, uniform graph, learned graph, part queries) does
+  not move val accuracy; parts is kept because it is the cheapest.
 * Weight for E120 chosen by a rule fixed before the 0.3 pilot finished
   (`results/val/e120_weight_decision.txt`).
 
@@ -84,4 +94,5 @@ CV_FINAL workspace; adjust paths before reuse.
 * `dlfm_probe.py` - DLFM ablations at inference (baseline / no_dlfm / uniform / random64 / all patches).
 * `featsplit.py`, `val_featsplit.py` - INV-only vs local-only vs concat retrieval.
 * `val_bootstrap.py` - paired identity-bootstrap comparison of two pilots on val.
+* `edge_stats.py` - learned-edge statistics (self-weight, entropy, top-k mass) of the DLFM expert node on val.
 * `decide_and_launch.sh` - the pre-registered weight rule + E120 launch.
