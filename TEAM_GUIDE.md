@@ -20,6 +20,7 @@ CARGO 測試集 ALL mAP 從 64.59（我們復現的 baseline）提高到 **73.38
 | 最終模型（PersonViT + 4 experts） | 74.04 / 69.90 | 73.40 / 72.24 | 86.61 / 84.13 | 80.00 / 69.70 |
 | **最終模型 + αQE（最終方法）** | **77.88 / 73.38** | **74.47 / 75.79** | **91.07 / 89.03** | **80.00 / 73.12** |
 | 最終模型 + k-reciprocal re-ranking（參考） | 79.81 / 74.32 | 73.40 / 73.72 | 92.86 / 87.19 | 72.50 / 66.60 |
+| 研究分支：parts + 視角對抗（單一 seed，未處理；見 [PARTS_VADV.md](PARTS_VADV.md)） | 78.85 / 72.35 | 77.66 / 73.62 | 86.61 / 83.91 | 75.00 / 74.19 |
 
 - A↔G 欄位是官方程式的 `CARGO_AG`（單向 A→G），與論文的定義可能不同，見 [CARGO_SETTINGS_AUDIT.md](CARGO_SETTINGS_AUDIT.md)。
 - 測試集只做最後評估：所有設定都先在驗證集決定，測試集每個模型只評估一次。
@@ -47,6 +48,11 @@ CARGO 測試集 ALL mAP 從 64.59（我們復現的 baseline）提高到 **73.38
 | 夜間增強 L1 / 亮度校正 L2 / 光照一致性損失 L3 | 都無效 | 夜間影像缺的是資訊，不是亮度；見 NEXT_IMPROVEMENTS §13 |
 | **αQE 後處理** | **驗證集 A↔A mAP +5.0，夜間 +7.0** | `tools/posthoc_val.py`；比 re-ranking 穩定，不傷 A↔A |
 | 翻轉 TTA、依光照或攝影機做特徵去中心化 | 幾乎無效 | NEXT_IMPROVEMENTS §14 |
+| DLFM 推論診斷 | expert 節點自身權重約 0.99，DLFM 幾乎沒用到 patch | `tools/analysis/dlfm_probe.py`；[PARTS_VADV.md](PARTS_VADV.md) |
+| parts（4 個 part query 取代 experts + DLFM） | 準確度不變，訓練快約 30% | `LOCAL_BRANCH: parts` |
+| **視角對抗（梯度反轉的視角分類器）** | **驗證集 A→G mAP +0.4（兩種 local 分支、兩個 seed 都一致）；測試集 ALL mAP 72.35** | `VIEW_ADV`；E120 為 parts + 視角對抗 |
+| 跨視角 sampler | G↔G −0.6，不採用 | `CrossViewIdentitySampler` |
+| DLFM 可學邊（D1） | 與 PV4 持平，但邊幾乎沒學動（梯度約 1e-10） | `GRAPH_EDGE: learned` |
 | αQE + k-reciprocal re-ranking 疊加 | 無效，A↔A 下降；測試集未跑 | `tools/posthoc_rerank_val.py`；NEXT_IMPROVEMENTS §17 |
 
 **A↔A 的弱點**：驗證集上夜間 A↔A mAP 76.75，白天 92.64；測試集剩下的 8 個 A↔A R1 失敗全部是夜間 query。這可以寫進報告的限制與分析。
@@ -56,6 +62,7 @@ CARGO 測試集 ALL mAP 從 64.59（我們復現的 baseline）提高到 **73.38
 | 路徑 | 內容 |
 |---|---|
 | `NEXT_IMPROVEMENTS.md` | 全部實驗紀錄（時間順序，含數字） |
+| `PARTS_VADV.md` | 研究分支：parts、視角對抗、DLFM 診斷與 E120 結果 |
 | `EXPERIMENT_PURPOSES.md` | 每個實驗的目的、想回答的問題與結論（寫報告用） |
 | `results/figures/` | 檢索視覺化：`CARGO_*_final_aqe.png`（成功與失敗範例）、`compare_CARGO_*.png`（baseline 對照我們）。範例用 seed 0 隨機挑選，不是手挑 |
 | `results/test/aqe_test_results.json` | 第 2 節測試數字的原始輸出 |

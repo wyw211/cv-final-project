@@ -40,7 +40,7 @@ Val mAP:
 | parts + vadv 0.1 | 2 (mean) | 88.04 | 86.20 | 84.41 | 92.94 |
 | parts + vadv 0.3 | 1 | 87.98 | 86.17 | 84.27 | 92.89 |
 | parts + xview | 1 | 87.77 | 86.03 | 84.42 | 92.39 |
-| learned DLFM edges | 1 | pending | | | |
+| learned DLFM edges (D1) | 1 | 87.98 | 86.17 | 84.88 | 93.00 |
 
 * Seed noise under PersonViT init is small (parts seed1 - seed0: AG +0.02, ALL -0.13),
   unlike the JX init (baseline seed1 - seed0: ALL +1.00).
@@ -49,6 +49,13 @@ Val mAP:
 * parts matches the official local branch in accuracy and trains ~30% faster (57.7 vs
   82.8 min per pilot).
 * xview lowers GG (-0.60, CI [-1.04, -0.20]); not used.
+* Learned DLFM edges (D1) match PV4 (AG +0.17, CI [-0.40, 0.76]) and parts. But the edges
+  barely trained: in the final checkpoint the query projection is still at its init scale
+  (std 0.0206 vs 0.0208), the self-loop logit is exactly 0, and on val the expert node's
+  weights are near uniform (median self-weight 0.022, normalised entropy 0.99). Gradients
+  reaching the edge parameters are ~1e-10 under SGD at LR 0.008, so D1 effectively tested
+  "DLFM with uniform (mean-pooling) edges", not a learned graph. Making the edges learn
+  needs e.g. a larger logit scale / temperature or a higher LR for the edge parameters.
 * Weight for E120 chosen by a rule fixed before the 0.3 pilot finished
   (`results/val/e120_weight_decision.txt`).
 

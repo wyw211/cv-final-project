@@ -35,4 +35,21 @@
 | L2 自動 gamma | `light_l2` | 87.62 (93.40) | 85.53 (90.00) | 84.22 (88.35) | 92.88 (95.60) |
 | L3 光照一致性損失 | `light_l3` | 87.52 (93.80) | 85.67 (89.20) | 84.50 (90.76) | 92.72 (96.40) |
 
+## Local 分支與視角對抗（研究分支 `exp/part-local-branch`，以 PersonViT + 4 experts 為對照）
+
+來源：`tools/analysis/val_bootstrap.py` 對 `model_final.pth` 重新評估（數字與 log 一致），兩兩配對比較的信賴區間見 `results/val/bootstrap_pairs.json`，說明見 `PARTS_VADV.md`。
+PersonViT 權重下換 seed 的波動很小（parts seed 1 − seed 0：A→G +0.02、ALL −0.13）。
+
+| 實驗 | 資料夾 | ALL | A→G | A↔A | G↔G |
+|---|---|---:|---:|---:|---:|
+| 對照：PersonViT + 4 experts | `personvit_experts4` | 87.88 (94.00) | 86.00 (89.60) | 84.60 (91.16) | 92.98 (96.80) |
+| + 視角對抗 0.1（vadv only） | `personvit_vadv` | 87.95 (93.00) | 86.38 (90.00) | 84.14 (89.56) | 92.92 (96.00) |
+| DLFM 可學邊（D1；實際上邊幾乎沒學動） | `personvit_dlfm_learned` | 87.98 (93.40) | 86.17 (89.60) | 84.88 (89.96) | 93.00 (96.80) |
+| parts seed 0 | `personvit_parts` | 87.98 (93.80) | 85.77 (89.60) | 84.48 (90.36) | 92.99 (96.00) |
+| parts seed 1 | `personvit_parts_seed1` | 87.85 (93.80) | 85.79 (88.80) | 84.60 (89.56) | 92.90 (96.00) |
+| **parts + 視角對抗 0.1 seed 0** | `personvit_parts_vadv` | 88.03 (93.80) | 86.29 (90.40) | 84.49 (90.36) | 92.87 (96.40) |
+| **parts + 視角對抗 0.1 seed 1** | `personvit_parts_vadv_seed1` | 88.05 (93.20) | 86.10 (89.60) | 84.33 (89.16) | 93.01 (96.00) |
+| parts + 視角對抗 0.3 | `personvit_parts_vadv03` | 87.98 (93.20) | 86.17 (90.80) | 84.27 (89.16) | 92.89 (96.40) |
+| parts + 跨視角 sampler | `personvit_parts_xview` | 87.77 (94.00) | 86.03 (88.40) | 84.42 (89.56) | 92.39 (96.00) |
+
 夜間／白天子集與後處理（αQE 等）的比較，見 `NEXT_IMPROVEMENTS.md` §13～§14。
